@@ -1,0 +1,196 @@
+##=============================================================================
+## [Filename]       Makefile.cadence
+## [Project]        
+## [Author]         
+## [Language]       GNU Makefile
+## [Created]        Nov 2024
+## [Modified]       -
+## [Description]    
+## [Notes]          Cadence Xcelium version
+## [Status]         stable
+## [Revisions]      -
+##=============================================================================
+
+# ===============================  VARIABLES  =================================
+
+# Miscellaneous variables
+CUR_DATE   := $(shell date +%Y-%m-%d_%H-%M-%S)
+
+# Directories
+GIT_DIR     := $(shell git rev-parse --show-toplevel)
+UVM_DIR     := $(GIT_DIR)/verification/uvm
+ROOT_DIR    := $(CURDIR)
+RUN_DIR     := $(ROOT_DIR)
+LOGS_DIR    := $(ROOT_DIR)
+COV_DIR     := $(ROOT_DIR)/coverage
+SCRIPTS_DIR := $(UVM_DIR)/scripts
+SIMVISION_DIR := $(SCRIPTS_DIR)/simvision
+RTL_DIR     := $(GIT_DIR)/rtl
+DPI_DIR     := $(UVM_DIR)/dpi
+
+# UVM configurations
+TEST ?= top_test
+VERBOSITY ?= UVM_DEBUG
+SEED ?= 123
+SIM_ARGS ?=
+
+# Simulation mode
+GUI_MODE  ?= false
+RUN_FLAGS ?=
+
+# Code Coverage
+CODE_COV  ?= false
+COV_FLAGS ?=
+
+# ================================  CONTROL  ==================================
+
+# Simulation mode switch
+ifeq ($(GUI_MODE),true)
+	RUN_FLAGS += -gui &
+endif
+
+# Code Coverage switch
+ifeq ($(CODE_COV),true)
+	COV_FLAGS += -coverage all -covoverwrite
+endif
+
+# ==============================  TOOLS SETUP  ================================
+
+# Files
+RTL_FILES = $(RTL_DIR)/adder.sv
+SVE = -F $(UVM_DIR)/sve.f
+SIMVISION_FILE = $(SIMVISION_DIR)/simvision.tcl
+DPI_FILE = $(DPI_DIR)/external.o
+
+# UVCs
+UVCS = -f $(UVM_DIR)/adder_uvc.f
+FILES = $(UVCS) $(RTL_FILES) $(SVE) 
+
+# Cadence Xcelium options
+XCELIUM_FLAGS = -uvm \
+               -access +rwc -linedebug \
+               -timescale 1ps/1ps -svseed $(SEED)\
+				$(FILES) \
+               -top tb \
+				+UVM_TESTNAME=$(TEST) +UVM_VERBOSITY=$(VERBOSITY) 
+
+
+XRUN_FLAGS_GUI = -uvm \
+               -access +rwc -linedebug \
+               -timescale 1ps/1ps -svseed $(SEED)\
+				$(FILES) \
+               -top tb \
+				+UVM_TESTNAME=$(TEST) +UVM_VERBOSITY=$(VERBOSITY) \
+				-gui
+
+
+
+# SimVision configuration
+SIMVISION_FLAGS = -ssf waves.shm -log simvision.log
+
+# Colors
+C_RED := \033[31m
+C_GRE := \033[32m
+C_BLU := \033[34m
+C_YEL := \033[33m
+C_ORA := \033[38;5;214m
+NC    := \033[0m 
+
+# ================================  TARGETS  ==================================
+
+SHELL := bash
+.DEFAULT_GOAL := all
+
+.PHONY: all
+all: help
+
+#______________________________________________________________________________
+
+print-vars:
+	@echo "RUN_DIR=|$(RUN_DIR)|"
+
+.PHONY: vars
+vars: ## Print Makefile variables
+	@echo ""
+	@echo -e "$(C_ORA)Miscellaneous variables...$(NC)"
+	@echo "CUR_DATE        = $(CUR_DATE)"
+	@echo ""
+	@echo -e "$(C_ORA)Directory variables...$(NC)"
+	@echo "GIT_DIR         = $(GIT_DIR)"
+	@echo "UVM_DIR         = $(UVM_DIR)"
+	@echo "ROOT_DIR        = $(ROOT_DIR)"
+	@echo "RUN_DIR         = $(RUN_DIR)"
+	@echo "LOGS_DIR        = $(LOGS_DIR)"
+	@echo "COV_DIR         = $(COV_DIR)"
+	@echo "SCRIPTS_DIR     = $(SCRIPTS_DIR)"
+	@echo "SIMVISION_DIR   = $(SIMVISION_DIR)"
+	@echo "RTL_DIR         = $(RTL_DIR)"
+	@echo "DPI_DIR         = $(DPI_DIR)"
+	@echo "SVE             = $(SVE)"
+	@echo ""
+	@echo "TEST            = $(TEST)"
+	@echo "VERBOSITY       = $(VERBOSITY)"
+	@echo "SEED            = $(SEED)"
+	@echo "XCELIUM_DEFINES = $(XCELIUM_DEFINES)"
+	@echo "SIM_ARGS        = $(SIM_ARGS)"
+	@echo "GUI_MODE        = $(GUI_MODE)"
+	@echo "RUN_FLAGS       = $(RUN_FLAGS)"
+	@echo "CODE_COV        = $(CODE_COV)"
+	@echo "COV_FLAGS       = $(COV_FLAGS)"
+	@echo "RTL_FILES       = $(RTL_FILES)"
+	@echo "IMC_FLAGS       = $(IMC_FLAGS)"
+	@echo "UVCS            = $(UVCS)"    
+	@echo ""
+
+#______________________________________________________________________________
+
+.PHONY: compile
+compile: ## Compile RTL with Xcelium
+	@echo -e "$(C_ORA)Compiling project with Xcelium$(NC)"
+	@mkdir -p $(RUN_DIR)/sim $(LOGS_DIR)
+	cd $(RUN_DIR) && xrun $(XCELIUM_FLAGS) 
+
+#______________________________________________________________________________
+#______________________________________________________________________________
+.PHONY: sim
+sim: ## Compile and run simulation with the GUI
+	@echo -e "$(C_ORA)Opening GUI project$(NC)"
+	cd $(RUN_DIR)/sim && xrun $(XRUN_FLAGS_GUI) &
+#______________________________________________________________________________
+.PHONY: clean
+clean: ## Remove logs
+	@echo -e "$(C_ORA)Removing all logs files$(NC)"
+	rm -rf $(LOGS_DIR)/*
+	rm -rf coverage
+	@echo -e "$(C_ORA)Runing simulation SEED =$(SEED)$(NC)"
+	
+.PHONY: help
+help: ## Displays help message
+	@echo ""
+	@echo "======================================================================"
+	@echo ""
+	@echo "Usage: make <target> <variables>"
+	@echo ""
+	@echo "--------------------------- Targets ----------------------------------"
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "- make \033[36m%-15s\033[0m %s\n", $$1, $$2}'
+	@echo ""
+	@echo "--------------------------- Variables -------------------------------"
+	@echo "  TEST            : Name of UVM_TEST"
+	@echo "  VERBOSITY       : UVM_VERBOSITY of the simulation"
+	@echo "  SEED            : Random seed used, must be an integer > 0"
+	@echo "  XCELIUM_DEFINES : Add defines to xrun command"
+	@echo "  SIM_ARGS        : Add plusargs to simulation"
+	@echo "  GUI_MODE        : Enables GUI mode [true|false]"
+	@echo "  CODE_COV        : Enables code coverage [true|false]"
+	@echo ""
+	@echo "-------------------------- Variable Values --------------------------"
+	@echo "  TEST            : $(TEST)"
+	@echo "  VERBOSITY       : $(VERBOSITY)"
+	@echo "  SEED            : $(SEED)"
+	@echo "  XCELIUM_DEFINES : $(XCELIUM_DEFINES)"
+	@echo "  SIM_ARGS        : $(SIM_ARGS)"
+	@echo "  GUI_MODE        : $(GUI_MODE)"
+	@echo "  CODE_COV        : $(CODE_COV)"
+	@echo ""
+	@echo "======================================================================"
+	@echo ""
